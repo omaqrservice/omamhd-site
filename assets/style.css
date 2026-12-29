@@ -8,7 +8,7 @@
   --serif: "Bodoni Moda", "Didot", ui-serif, Georgia, serif;
   --sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
   --wrap: 1240px; --pad: clamp(16px, 4vw, 48px);
-  --sec: clamp(88px, 11vw, 160px);
+  --sec: clamp(52px, 6.4vw, 92px);
   --r: 18px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -486,3 +486,12 @@ body::after { display: none; }
 @media (max-width: 560px) { .hours div { border-left: 0; border-top: .5px solid var(--line); } .hours div:first-child { border-top: 0; } }
 
 .geste__grid--solo { grid-template-columns: 1fr; max-width: 780px; margin-inline: auto; }
+
+/* ——— Moins de vide noir entre les sections (Omar, 29/12/2026) ——— */
+.sec-head { margin-bottom: clamp(24px, 3.2vw, 40px); }
+.sec-head--split > div { display: grid; gap: 12px; }
+.ticker { margin-top: clamp(36px, 5vw, 64px); }
+.stats { padding-top: clamp(28px, 4vw, 48px); }
+.stats__in { width: min(100% - 2 * var(--pad), var(--wrap) - 2 * var(--pad)); padding-inline: 0; }
+.geste__head { margin-bottom: clamp(28px, 4vw, 52px); }
+.contact__logo { margin-bottom: 0; }

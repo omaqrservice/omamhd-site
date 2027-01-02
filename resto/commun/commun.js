@@ -13,3 +13,11 @@ async function api(f,p={}){
 let tt;function dire(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4200)}
 function couleur(c){if(!/^#[0-9a-f]{6}$/.test(c))return;const v=[1,3,5].map(i=>parseInt(c.substr(i,2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);const l=.2126*v[0]+.7152*v[1]+.0722*v[2];document.documentElement.style.setProperty('--c',c);document.documentElement.style.setProperty('--ci',l>.18?'#121411':'#ffffff')}
 const img=p=>/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(p||'')?p:'';
+
+// Mode jour ou nuit : le téléphone retient le choix.
+const nuit=()=>document.documentElement.dataset.mode==='nuit';
+function teinte(){const t=document.querySelector('meta[name=theme-color]');if(t)t.content=nuit()?'#10130f':'#eef0ea'}
+const SOL='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',LUN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+const boutonMode=c=>`<button type="button" class="mode ${c||''}" data-mode-va aria-label="${nuit()?'Passer en mode jour':'Passer en mode nuit'}">${nuit()?SOL:LUN}</button>`;
+function mode(m){if(m==='nuit')document.documentElement.dataset.mode=m;else delete document.documentElement.dataset.mode;mem.garder('mode',m);teinte();document.querySelectorAll('.mode').forEach(b=>b.outerHTML=boutonMode(b.classList.contains('coin')?'coin':''));document.querySelectorAll('[data-mode-choix]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.modeChoix==='nuit')===nuit()))}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mode-va],[data-mode-choix]');if(!b)return;const f=b.dataset.modeVa!==undefined;mode(f?(nuit()?'jour':'nuit'):b.dataset.modeChoix);if(f){const n=document.querySelector('.mode');if(n)n.focus({preventScroll:true})}});teinte();

@@ -9,7 +9,9 @@ function sortir(){S=null;T=C=R=H=A=vus=null;ed=null;jour=null;mem.garder('sessio
 // Toute action passe ici : bouton bloqué pendant l'envoi, message si ça échoue.
 async function agir(b,f,ok){if(b)b.disabled=true;try{const r=await f();if(ok)dire(ok);return r===undefined?true:r}catch(e){dire(e.message);if(e.code==='P0401')sortir();return null}finally{if(b)b.disabled=false}}
 function nav(){const l=!S||S.role==='admin'?[]:patron()?Object.keys(NOM):['cmd','carte'];N.hidden=!l.length;N.innerHTML=l.map(k=>`<button data-v="${k}" ${V===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${NOM[k]}</button>`).join('')}
-async function aller(v){V=v;ed=null;nav();scrollTo(0,0);if(!S)return entree();if(S.role==='admin')return admin();couleur(T&&T.couleur||'#c8f03c');M.className='';M.innerHTML='<p class="vide">Chargement…</p>';
+// Nouvelle version : elle se charge au prochain onglet touché. En cuisine on demande d'abord, pour ne pas couper la sonnerie.
+let neuve=false;const recharger=v=>{try{sessionStorage.setItem('onglet',v)}catch(e){}location.reload()};
+async function aller(v){if(neuve&&S&&S.role!=='cuisine')return recharger(v);V=v;ed=null;nav();scrollTo(0,0);if(!S)return entree();if(S.role==='admin')return admin();couleur(T&&T.couleur||'#c8f03c');M.className='';M.innerHTML='<p class="vide">Chargement…</p>';
  try{if(v==='cmd'){jour=null;await maj(true)}if(v==='chiffres'){await maj(true);H=await api('historique',j())}if(v==='carte')C=await api('carte',j());if(v==='tables'||v==='reglages')R=await api('reglages',j());if(V===v)dessin()}
  catch(e){if(e.code==='P0401'){dire(e.message);return sortir()}if(V===v)M.innerHTML=`<div class="vide st"><p>${esc(e.message)}</p><button class="b" data-v="${v}">Réessayer</button></div>`}}
 const dessin=()=>({cmd:commandes,carte:ed?fiche:carte,tables,chiffres,reglages})[V]();
@@ -29,7 +31,7 @@ let au=null;function cloche(){const H=22050,N=H*2.2|0,b=new DataView(new ArrayBu
  for(let i=0;i<N;i++){let v=0;[[0,988],[.22,1319],[.9,988],[1.12,1319]].forEach(([d,f])=>{const x=i/H-d;if(x>0)v+=Math.min(1,x*400)*Math.exp(-x*5)*(Math.sin(6.2832*f*x)+.5*Math.sin(6.2832*2*f*x)+.25*Math.sin(6.2832*3*f*x))});b.setInt16(44+i*2,Math.tanh(v*1.3)*31000,true)}return URL.createObjectURL(new Blob([b.buffer],{type:'audio/wav'}))}
 async function bip(){if(!son||!au)return;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}try{au.currentTime=0;await au.play()}catch(e){if(e.name==='NotAllowedError'){son=false;if(V==='cmd'&&S&&T)dessin()}}}
 async function sonnerie(){if(navigator.audioSession)try{navigator.audioSession.type='playback'}catch(e){}if(!au){au=new Audio(cloche());au.preload='auto';au.setAttribute('playsinline','')}au.volume=1;au.currentTime=0;await au.play();son=true;mem.garder('son',true);garder()}
-const bandeau=()=>(coupe?'<p class="al">Pas de connexion. Les nouvelles commandes n’arrivent plus : vérifiez internet.</p>':'')+(T&&!T.a_jour?`<p class="al">L’abonnement s’est terminé le ${dc(T.fin)}. Les clients ne peuvent plus commander. Contactez Oma MHD.</p>`:'')+(T&&T.a_jour&&!T.ouvert?'<p class="al">Les commandes sont fermées. Ouvrez-les dans Réglages.</p>':'');
+const bandeau=()=>(neuve?'<button class="b c w" data-a="neuve">Mettre à jour l’application</button>':'')+(coupe?'<p class="al">Pas de connexion. Les nouvelles commandes n’arrivent plus : vérifiez internet.</p>':'')+(T&&!T.a_jour?`<p class="al">L’abonnement s’est terminé le ${dc(T.fin)}. Les clients ne peuvent plus commander. Contactez Oma MHD.</p>`:'')+(T&&T.a_jour&&!T.ouvert?'<p class="al">Les commandes sont fermées. Ouvrez-les dans Réglages.</p>':'');
 function ticket(c){const n=SUI[c.statut];return `<article class="card tk ${c.statut}"><div class="row e"><span class="t">Table ${c.table}</span><span class="s">n° ${c.num}, ${il(c.cree)}</span></div><ul>${c.lignes.map(l=>`<li>${l.q} × ${esc(l.nom)}</li>`).join('')}</ul>${c.note?`<p class="no">${esc(c.note)}</p>`:''}<button class="b w ${c.statut==='prete'?'':'c'}" data-s="${n[0]}" data-i="${c.id}">${n[1]}</button><div class="row e">${AVA[c.statut]?`<button class="b g p" data-s="${AVA[c.statut]}" data-i="${c.id}">Revenir en arrière</button>`:'<span></span>'}${c.statut!=='prete'?`<button class="b r p" data-a="annuler" data-i="${c.id}">Annuler</button>`:''}</div></article>`}
 function commandes(){const g=s=>T.commandes.filter(c=>c.statut===s);
  M.innerHTML=`<div class="st"><header class="row e"><div><h1>${esc(T.nom)}</h1><p class="s">${patron()?'Espace patron':'Espace cuisine'}</p></div>${patron()?'':'<button class="b g p" data-a="sortir">Sortir</button>'}</header>${bandeau()}${son?'<div class="row e"><b>Sonnerie activée</b><button class="b g p" data-a="son">Essayer le son</button></div>':'<button class="b w" data-a="son">Activer la sonnerie</button>'}${T.appels.map(a=>`<div class="ap"><span>Table ${a.table} ${a.motif==='addition'?'demande l’addition':'appelle le serveur'}<br><span style="font-weight:500;font-size:14px">${il(a.cree)}</span></span><button class="b c p" data-vu="${a.id}">C’est fait</button></div>`).join('')}
@@ -136,6 +138,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  case 'sansphoto':if(V==='reglages')R.logo=null;else Object.assign(ed,{photo:null,vig:null,chg:true});$('#ph').innerHTML='';break;
  case 'retirer':if(await sur('Enlever « '+ed.nom+' » de la carte ?')&&await agir(b,async()=>{await api('plat_retirer',j({p_id:ed.id}));C=await api('carte',j())},'Plat enlevé.')){ed=null;dessin()}break;
  case 'cejour':vue='jour';jour=jd;if(await agir(b,()=>maj(true))){dessin();scrollTo(0,0)}break;
+ case 'neuve':recharger(V);break;
  case 'presente':if(navigator.share)navigator.share({text:PRESENTE()}).catch(()=>{});else navigator.clipboard.writeText(PRESENTE()).then(()=>dire('Message copié.'),()=>dire('La copie n’a pas marché.'));break;
  case 'pdf':{b.textContent='Préparation…';const p=await agir(b,()=>pdfTables(R,R.tables,lien));if(p&&V==='tables')pret(p);else b.textContent='Préparer les cartes à imprimer';break}
  case 'ouvert':regler(b,{ouvert:!R.ouvert});break;
@@ -149,5 +152,7 @@ let enc=false,tic=0;async function tour(){if(enc||!S||S.role==='admin'||document
 setInterval(tour,4000);setInterval(()=>{if(S&&T&&T.commandes.some(c=>c.statut==='nouvelle'))bip()},25000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){garder();tour()}});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;if(V==='reglages'&&R)dessin()});addEventListener('hashchange',()=>{if(!S)entree()});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-aller('cmd');
+if('serviceWorker' in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;sw.addEventListener('controllerchange',()=>{if(!avait)return;neuve=true;if(S&&V==='cmd'&&T)dessin()});
+ sw.register('sw.js').then(r=>{const voir=()=>{if(!document.hidden)r.update().catch(()=>{})};document.addEventListener('visibilitychange',voir);setInterval(voir,18e5)}).catch(()=>{})}
+let o0='cmd';try{o0=sessionStorage.getItem('onglet')||'cmd';sessionStorage.removeItem('onglet')}catch(e){}
+aller(S&&S.role==='patron'&&NOM[o0]?o0:'cmd');

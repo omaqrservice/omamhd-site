@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Menu</title>
+<link rel="stylesheet" href="../commun/style.css"><style>
+main{max-width:720px;margin:auto;padding:18px 16px calc(40px + env(safe-area-inset-bottom))}main.pan{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.lg{width:54px;height:54px;border-radius:14px;object-fit:cover}.tb{background:var(--c);color:var(--ci);border-radius:16px;padding:7px 15px;text-align:center;font-weight:700;font-size:13px;line-height:1.1}.tb b{display:block;font-size:27px;font-weight:800}
+.cats{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:10px 16px;margin:0 -16px;scrollbar-width:none}.cats a{flex:none;background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-height:44px;font-weight:700;color:inherit;text-decoration:none}
+.cat{scroll-margin-top:70px;margin:20px 0 10px}.pl{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.pl.ph{grid-template-columns:84px 1fr auto}.pl img{width:84px;height:84px;border-radius:16px;object-fit:cover}.pl h3{margin:0;font-size:16px;font-weight:800;overflow-wrap:anywhere}.pl.out{opacity:.55}
+.q{display:flex;align-items:center;gap:4px}.q button{width:44px;height:44px;border-radius:13px;border:1px solid var(--line);background:#fff;font-size:22px;font-weight:800;line-height:1}.q .plus{background:var(--c);color:var(--ci);border-color:transparent}.q span{min-width:24px;text-align:center;font-weight:800}
+#bar{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:5}#bar .b{max-width:688px;margin:auto;display:flex;justify-content:space-between}
+.et{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:12px 0 8px}.et i{height:7px;border-radius:9px;background:#e1e4d9}.et i.on{background:var(--ok)}
+.li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+</style></head><body><main id="m"><p class="vide">Ouverture du menu…</p></main><div id="bar" hidden></div>
+<script src="../commun/config.js"></script><script src="../commun/commun.js"></script><script>
+const h=location.hash.slice(1).match(/^([a-z0-9-]+)\.(\d{1,3})\.([a-z0-9]{8})$/);
+const Q=h&&{p_slug:h[1],p_table:+h[2],p_cle:h[3]},K=h?h[1]+'-'+h[2]:'';
+const ST={nouvelle:'Reçue',preparation:'En préparation',prete:'Prête',servie:'Servie',annulee:'Annulée'},NU={nouvelle:1,preparation:2,prete:3,servie:4};
+let R=null,V='menu',cmd=[],note='',occ=false;
+// Le panier s'efface après 3 heures : la table a changé de clients.
+const neuf=k=>{const x=mem.lire(k,null);return x&&Date.now()-x.t<108e5?x.v:null},mis=(k,v)=>mem.garder(k,{t:Date.now(),v});
+let P=Q&&neuf('p-'+K)||{},mes=Q&&neuf('m-'+K)||[],att=Q&&neuf('a-'+K)||null,pay='';
+const pp=i=>R.plats.find(p=>p.id===i),lignes=()=>Object.entries(P).filter(([i])=>pp(i)&&!pp(i).epuise),tot=()=>lignes().reduce((s,[i,q])=>s+pp(i).prix*q,0),nb=()=>lignes().reduce((s,[,q])=>s+q,0);
+async function charger(){const a=mem.lire('c-'+h[1],null),r=await api('menu_client',{...Q,p_v:a?a.v:0});if(!r.plats&&a){r.plats=a.plats;r.logo=a.logo}mem.garder('c-'+h[1],{v:r.v,plats:r.plats,logo:r.logo});R=r;couleur(R.couleur);document.title=R.nom;if(!R.pays.includes(pay))pay=R.pays.length===1?R.pays[0]:''}
+function suivi(){return cmd.map(c=>`<div class="card"><div class="row e"><h2>Commande n° ${c.num}</h2><span class="chip ${c.statut==='prete'?'c':''}">${ST[c.statut]}</span></div>${c.statut==='annulee'?'<p class="s" style="margin-top:8px">Cette commande a été annulée. Appelez le serveur.</p>':`<div class="et">${[1,2,3,4].map(i=>`<i class="${NU[c.statut]>=i?'on':''}"></i>`).join('')}</div>`}<p class="s">${c.lignes.map(l=>l.q+' × '+esc(l.nom)).join(', ')}</p><p class="row e" style="margin-top:6px"><b class="num">${F(c.total)}</b><span class="s">${c.paye?'Payée':esc(c.pay)+', à régler au serveur'}</span></p></div>`).join('')}
+const appel=`<div class="row f"><button class="b g gr" data-a="serveur">Appeler le serveur</button><button class="b g gr" data-a="addition">Demander l’addition</button></div>`;
+function dessin(){
+ const m=$('#m'),b=$('#bar'),n=nb();
+ if(V==='panier'&&n){b.hidden=true;m.className='';m.innerHTML=`<div class="st"><button class="b g p" style="justify-self:start" data-a="retour">Revenir au menu</button><h1>Votre commande</h1><div>${lignes().map(([i,q])=>`<div class="li"><div class="gr"><b>${esc(pp(i).nom)}</b><div class="s num">${F(pp(i).prix*q)}</div></div>${qte(pp(i))}</div>`).join('')}</div><div class="row e"><h2>Total</h2><h2 class="num">${F(tot())}</h2></div><label class="f">Une précision pour la cuisine ?<textarea id="note" maxlength="140" placeholder="Sans piment, bien cuit…">${esc(note)}</textarea></label><div class="st" style="gap:8px"><b>Comment voulez-vous payer ?</b><div class="opt">${R.pays.map(p=>`<button aria-pressed="${p===pay}" data-pay="${p}">${p}</button>`).join('')}</div><p class="s">Rien n’est débité ici. Vous payez au serveur.</p></div><button class="b c w" data-a="envoi" ${occ?'disabled':''}>${occ?'Envoi…':'Envoyer à la cuisine'}</button></div>`;return}
+ V='menu';const cats=[...new Set(R.plats.map(p=>p.cat))];
+ m.className=n?'pan':'';m.innerHTML=`<header class="row" style="margin-bottom:14px">${img(R.logo)?`<img class="lg" src="${R.logo}" alt="">`:''}<div class="gr"><h1>${esc(R.nom)}</h1>${R.message?`<p class="s" style="margin-top:4px">${esc(R.message)}</p>`:''}</div><div class="tb">Table<b>${Q.p_table}</b></div></header>${R.ouvert?'':'<p class="al">Le restaurant ne prend pas de commande en ce moment.</p>'}<div class="st" id="suivi">${suivi()}</div>
+ ${cats.length>1?`<nav class="cats">${cats.map((c,i)=>`<a href="#" data-cat="${i}">${esc(c)}</a>`).join('')}</nav>`:''}${cats.map((c,i)=>`<h2 class="cat" id="c${i}">${esc(c)}</h2>${R.plats.filter(p=>p.cat===c).map(p=>`<div class="pl ${img(p.photo)?'ph':''} ${p.epuise?'out':''}">${img(p.photo)?`<img src="${p.photo}" alt="" loading="lazy">`:''}<div><h3>${esc(p.nom)}</h3>${p.description?`<p class="s">${esc(p.description)}</p>`:''}<b class="num">${F(p.prix)}</b></div>${p.epuise?'<span class="chip">Épuisé</span>':R.ouvert?qte(p):''}</div>`).join('')}`).join('')||'<p class="vide">Le menu arrive bientôt.</p>'}<div style="margin-top:24px">${appel}</div>`;
+ b.hidden=!n||!R.ouvert;b.innerHTML=`<button class="b c w" data-a="panier"><span>Voir ma commande (${n})</span><span class="num">${F(tot())}</span></button>`}
+const qte=p=>{const q=P[p.id]||0;return `<div class="q">${q?`<button data-q="-1" data-i="${p.id}" aria-label="Enlever ${esc(p.nom)}">−</button><span>${q}</span>`:''}<button class="plus" data-q="1" data-i="${p.id}" aria-label="Ajouter ${esc(p.nom)}">+</button></div>`};
+async function suivre(){if(!mes.length)return;try{const r=await api('suivre',{p_ids:mes.slice(-12)});const a=JSON.stringify(cmd);cmd=r;if(V==='menu'&&JSON.stringify(cmd)!==a)$('#suivi').innerHTML=suivi()}catch(e){}}
+function recue(id){if(!mes.includes(id))mes.push(id);mis('m-'+K,mes);att=null;mem.garder('a-'+K,null)}
+async function envoyer(){
+ if(occ)return;if(!pay){dire('Choisissez comment vous voulez payer.');return}
+ const l=lignes().map(([id,q])=>({id,q})),sig=JSON.stringify([l,pay,note]);occ=true;dessin();
+ try{
+  if(att&&att.sig!==sig){const d=await api('suivre',{p_ids:[att.id]});if(d.length){recue(att.id);P={};mis('p-'+K,P);V='menu';dire('Votre commande précédente était bien arrivée.');return}att=null}
+  if(!att){att={id:uuid(),sig};mis('a-'+K,att)}
+  const r=await api('commander',{...Q,p_id:att.id,p_lignes:l,p_pay:pay,p_note:note,p_total:tot()});
+  recue(r.id);P={};mis('p-'+K,P);note='';V='menu';dire('Commande n° '+r.num+' envoyée à la cuisine.');
+ }catch(e){dire(e.message);if(!e.reseau){att=null;mem.garder('a-'+K,null);try{await charger()}catch(_){}}}
+ finally{occ=false;dessin();await suivre();if(V==='menu'&&!nb())scrollTo({top:0})}}
+document.addEventListener('input',e=>{if(e.target.id==='note')note=e.target.value});
+document.addEventListener('click',async e=>{
+ const c=e.target.closest('[data-cat]');if(c){e.preventDefault();$('#c'+c.dataset.cat).scrollIntoView({behavior:'smooth'});return}
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.q){P[d.i]=Math.max(0,Math.min(30,(P[d.i]||0)+ +d.q));if(!P[d.i])delete P[d.i];mis('p-'+K,P);dessin()}
+ else if(d.pay){pay=d.pay;dessin()}
+ else if(d.a==='panier'){V='panier';dessin();scrollTo(0,0)}else if(d.a==='retour'){V='menu';dessin()}else if(d.a==='envoi')envoyer();
+ else if(d.a==='serveur'||d.a==='addition'){b.disabled=true;try{await api('appeler',{...Q,p_id:uuid(),p_motif:d.a});dire(d.a==='addition'?'L’addition est demandée.':'Le serveur est prévenu.')}catch(x){dire(x.message)}b.disabled=false}
+ else if(d.a==='encore')debut()});
+async function debut(){if(!Q){$('#m').innerHTML='<div class="vide"><h2>Scannez le QR code de votre table</h2><p>Le menu s’ouvre avec le QR code posé sur la table.</p></div>';return}
+ try{await charger();dessin();suivre()}catch(e){$('#m').innerHTML=`<div class="vide st"><p>${esc(e.message)}</p><button class="b" data-a="encore">Réessayer</button></div>`}}
+debut();addEventListener('hashchange',()=>location.reload());
+setInterval(()=>{if(!document.hidden&&cmd.some(c=>!['servie','annulee'].includes(c.statut)||!c.paye))suivre()},6000);
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&R&&!occ){suivre();if(V==='menu')try{await charger();dessin()}catch(e){}}});
+</script></body></html>

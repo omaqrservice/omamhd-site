@@ -1,4 +1,4 @@
-let S=mem.lire('session',null),V='cmd',T=null,C=null,R=null,H=null,A=null,col='nouvelle',jour=null,son=false,ac=null,vus=null,ed=null,inst=null,coupe=false;
+let S=mem.lire('session',null),V='cmd',T=null,C=null,R=null,H=null,A=null,col='nouvelle',jour=null,son=false,vus=null,ed=null,inst=null,coupe=false;
 const M=$('#m'),N=$('#nav'),j=p=>({p_jeton:S.jeton,...p}),patron=()=>S&&S.role==='patron';
 const I={cmd:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',carte:'<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10"/>',tables:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20v-2"/>',chiffres:'<path d="M5 20v-7M12 20V5M19 20v-11"/>',reglages:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
 const NOM={cmd:'Commandes',carte:'Carte',tables:'Tables',chiffres:'Chiffres',reglages:'Réglages'};
@@ -24,11 +24,15 @@ function ouvrir(r){if(r.erreur)throw new Error(r.erreur);S=r;mem.garder('session
 // --- Commandes ---
 async function maj(force){const v=!force&&T?T.v:'';const r=await api('tableau',j({p_v:v,p_jour:jour}));const ch=!!r.commandes;if(ch){T=r;if(!jour||jour===T.aujourdhui)sonner()}if(coupe){coupe=false;return true}return ch}
 function sonner(){const n=T.commandes.filter(c=>c.statut==='nouvelle').map(c=>c.id).concat(T.appels.map(a=>a.id));if(vus&&n.some(i=>!vus.has(i)))bip();vus=new Set(n)}
-function bip(){if(!son||!ac)return;[0,.25,.5].forEach(d=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=d===.25?1175:880;g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.23)});navigator.vibrate&&navigator.vibrate([200,100,200])}
+// Sonnerie : un vrai fichier son. Sur iPhone, le mode silencieux coupe les bips du navigateur, pas un lecteur audio.
+let au=null;function cloche(){const H=22050,N=H*2.2|0,b=new DataView(new ArrayBuffer(44+N*2)),t=(o,x)=>[...x].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));t(0,'RIFF');b.setUint32(4,36+N*2,true);t(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,H,true);b.setUint32(28,H*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);t(36,'data');b.setUint32(40,N*2,true);
+ for(let i=0;i<N;i++){let v=0;[[0,988],[.22,1319],[.9,988],[1.12,1319]].forEach(([d,f])=>{const x=i/H-d;if(x>0)v+=Math.min(1,x*400)*Math.exp(-x*5)*(Math.sin(6.2832*f*x)+.5*Math.sin(6.2832*2*f*x)+.25*Math.sin(6.2832*3*f*x))});b.setInt16(44+i*2,Math.tanh(v*1.3)*31000,true)}return URL.createObjectURL(new Blob([b.buffer],{type:'audio/wav'}))}
+async function bip(){if(!son||!au)return;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}try{au.currentTime=0;await au.play()}catch(e){if(e.name==='NotAllowedError'){son=false;if(V==='cmd'&&S&&T)dessin()}}}
+async function sonnerie(){if(navigator.audioSession)try{navigator.audioSession.type='playback'}catch(e){}if(!au){au=new Audio(cloche());au.preload='auto';au.setAttribute('playsinline','')}au.volume=1;au.currentTime=0;await au.play();son=true;mem.garder('son',true);garder()}
 const bandeau=()=>(coupe?'<p class="al">Pas de connexion. Les nouvelles commandes n’arrivent plus : vérifiez internet.</p>':'')+(T&&!T.a_jour?`<p class="al">L’abonnement s’est terminé le ${dc(T.fin)}. Les clients ne peuvent plus commander. Contactez Oma MHD.</p>`:'')+(T&&T.a_jour&&!T.ouvert?'<p class="al">Les commandes sont fermées. Ouvrez-les dans Réglages.</p>':'');
 function ticket(c){const n=SUI[c.statut];return `<article class="card tk ${c.statut}"><div class="row e"><span class="t">Table ${c.table}</span><span class="s">n° ${c.num}, ${il(c.cree)}</span></div><ul>${c.lignes.map(l=>`<li>${l.q} × ${esc(l.nom)}</li>`).join('')}</ul>${c.note?`<p class="no">${esc(c.note)}</p>`:''}<button class="b w ${c.statut==='prete'?'':'c'}" data-s="${n[0]}" data-i="${c.id}">${n[1]}</button><div class="row e">${AVA[c.statut]?`<button class="b g p" data-s="${AVA[c.statut]}" data-i="${c.id}">Revenir en arrière</button>`:'<span></span>'}${c.statut!=='prete'?`<button class="b r p" data-a="annuler" data-i="${c.id}">Annuler</button>`:''}</div></article>`}
 function commandes(){const g=s=>T.commandes.filter(c=>c.statut===s);
- M.innerHTML=`<div class="st"><header class="row e"><div><h1>${esc(T.nom)}</h1><p class="s">${patron()?'Espace patron':'Espace cuisine'}</p></div>${patron()?'':'<button class="b g p" data-a="sortir">Sortir</button>'}</header>${bandeau()}${son?'':'<button class="b w" data-a="son">Activer la sonnerie</button>'}${T.appels.map(a=>`<div class="ap"><span>Table ${a.table} ${a.motif==='addition'?'demande l’addition':'appelle le serveur'}<br><span style="font-weight:500;font-size:14px">${il(a.cree)}</span></span><button class="b c p" data-vu="${a.id}">C’est fait</button></div>`).join('')}
+ M.innerHTML=`<div class="st"><header class="row e"><div><h1>${esc(T.nom)}</h1><p class="s">${patron()?'Espace patron':'Espace cuisine'}</p></div>${patron()?'':'<button class="b g p" data-a="sortir">Sortir</button>'}</header>${bandeau()}${son?'<div class="row e"><b>Sonnerie activée</b><button class="b g p" data-a="son">Essayer le son</button></div>':'<button class="b w" data-a="son">Activer la sonnerie</button>'}${T.appels.map(a=>`<div class="ap"><span>Table ${a.table} ${a.motif==='addition'?'demande l’addition':'appelle le serveur'}<br><span style="font-weight:500;font-size:14px">${il(a.cree)}</span></span><button class="b c p" data-vu="${a.id}">C’est fait</button></div>`).join('')}
  <div><div class="ong">${Object.keys(ETQ).map(s=>`<button data-col="${s}" aria-pressed="${s===col}">${ETQ[s]} (${g(s).length})</button>`).join('')}</div><div class="cols">${Object.keys(ETQ).map(s=>`<section class="col ${s===col?'v':''}"><h2 style="margin-bottom:10px">${ETQ[s]} (${g(s).length})</h2>${g(s).map(ticket).join('')||`<p class="vide">${s==='nouvelle'?'Aucune nouvelle commande':s==='preparation'?'Rien en préparation':'Rien à servir'}</p>`}</section>`).join('')}</div></div></div>`}
 
 // --- Carte ---
@@ -71,6 +75,8 @@ async function admin(msg){M.className='';N.hidden=true;try{A=await api('oma_list
 function sur(q){return new Promise(fin=>{const d=document.createElement('div');d.id='sur';d.innerHTML=`<div class="card st" role="alertdialog" aria-modal="true" aria-labelledby="sq"><h2 id="sq">${esc(q)}</h2><button type="button" class="b w oui">Oui</button><button type="button" class="b g w non">Non</button></div>`;const avant=document.activeElement,f=r=>{d.remove();if(avant&&avant.isConnected)avant.focus({preventScroll:true});fin(r)};d.addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('.oui'))f(true);else if(e.target===d||e.target.closest('.non'))f(false)});d.addEventListener('keydown',e=>{if(e.key==='Escape')f(false)});document.body.append(d);d.querySelector('.non').focus()})}
 
 // --- Gestes ---
+// Après une fermeture, le premier toucher remet la sonnerie.
+document.addEventListener('click',e=>{if(!son&&S&&S.role!=='admin'&&mem.lire('son',false)&&!e.target.closest('[data-a=son]'))sonnerie().then(()=>{if(V==='cmd'&&T)dessin()}).catch(()=>{})},true);
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),b=f.querySelector('button:not([type=button])');
  switch(f.dataset.f){
  case 'entrer':if(await agir(b,async()=>ouvrir(await api('connexion',{p_slug:d.slug,p_code:d.code}))))aller('cmd');break;
@@ -94,7 +100,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(d.lien){if(navigator.share)navigator.share({text:'Voici le lien pour créer votre espace Oma Resto : '+d.lien}).catch(()=>{});else navigator.clipboard.writeText(d.lien).then(()=>dire('Lien copié.'),()=>dire('Copiez le lien affiché.'))}
  else if(d.oma){if(!await sur(d.q||'Supprimer ce lien ?'))return;const r=await agir(b,()=>api('oma_agir',j({p_action:d.oma,p_resto:d.i||null,p_note:d.note||''})));if(r)admin(r.mdp?`<p class="al">Nouveau mot de passe : <b>${esc(r.mdp)}</b><br>Notez-le maintenant, il ne s’affichera plus.</p>`:'')}
  else switch(d.a){
- case 'son':try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();await ac.resume();son=true;bip();garder();dessin()}catch(x){dire('La sonnerie ne marche pas sur ce téléphone.')}break;
+ case 'son':{const a=son;try{await sonnerie();if(!a)dessin()}catch(x){dire('Le son n’a pas pu démarrer. Touchez encore une fois.')}break}
  case 'annuler':if(await sur('Annuler cette commande ?')){await agir(b,async()=>{await api('avancer',j({p_id:d.i,p_statut:'annulee'}));await maj(true)});if(S)dessin()}break;
  case 'nouveau':ed={nv:true,id:uuid(),nom:'',cat:'Plats',description:'',photo:null};dessin();scrollTo(0,0);break;
  case 'retour':ed=null;dessin();break;
@@ -110,7 +116,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 let wl=null;async function garder(){try{if(son&&!document.hidden&&navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 let enc=false,tic=0;async function tour(){if(enc||!S||S.role==='admin'||document.hidden||!T)return;enc=true;const s=S,jr=jour;try{if(jour&&jour!==T.aujourdhui)return;const c=await maj();if(S===s&&jr===jour&&V==='cmd'&&(c||++tic%8===0))dessin();else if(c&&V==='chiffres'&&document.activeElement.id!=='jr')dessin()}catch(e){if(S===s){if(e.code==='P0401'){dire(e.message);sortir()}else if(!coupe){coupe=true;if(V==='cmd')dessin();else dire('Pas de connexion : les commandes n’arrivent plus.')}}}finally{enc=false}}
 setInterval(tour,4000);setInterval(()=>{if(S&&T&&T.commandes.some(c=>c.statut==='nouvelle'))bip()},25000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(ac)ac.resume();garder();tour()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){garder();tour()}});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();inst=e;if(V==='reglages'&&R)dessin()});addEventListener('hashchange',()=>{if(!S)entree()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 aller('cmd');

@@ -67,6 +67,9 @@ async function admin(msg){M.className='';N.hidden=true;try{A=await api('oma_list
  ${A.invitations.map(i=>`<div class="card st"><b>${esc(i.note)}, ${i.mois} mois</b><p class="s" style="overflow-wrap:anywhere">${esc(li(i.code))}</p><div class="row f"><button class="b p gr" data-lien="${esc(li(i.code))}">Envoyer le lien</button><button class="b r p" data-oma="annuler" data-note="${i.code}">Supprimer</button></div></div>`).join('')}
  ${A.restos.map(r=>`<div class="card st"><div class="row e"><h2>${esc(r.nom)}</h2><span class="chip ${r.a_jour?'c':'n'}">${r.coupe?'Coupé':r.a_jour?'Actif':'Terminé'}</span></div><p class="s">Identifiant : ${esc(r.slug)}<br>Jusqu’au ${dc(r.fin)}<br>${r.tables} tables, ${r.plats} plats, ${r.semaine} commande${r.semaine>1?'s':''} en 7 jours</p><div class="row f"><button class="b p gr" data-oma="prolonger" data-i="${r.id}" data-q="Ajouter 1 mois à ${esc(r.nom)} ?">Ajouter 1 mois</button><button class="b g p" data-oma="mdp" data-i="${r.id}" data-q="Donner un nouveau mot de passe à ${esc(r.nom)} ?">Nouveau mot de passe</button><button class="b r p" data-oma="couper" data-i="${r.id}" data-q="${r.coupe?'Rallumer':'Couper'} ${esc(r.nom)} ?">${r.coupe?'Rallumer':'Couper'}</button></div></div>`).join('')||'<p class="vide">Aucun restaurant pour le moment.</p>'}</div>`}
 
+// Notre propre question « Oui / Non » : certains téléphones bloquent celle du navigateur.
+function sur(q){return new Promise(fin=>{const d=document.createElement('div');d.id='sur';d.innerHTML=`<div class="card st" role="alertdialog" aria-modal="true" aria-labelledby="sq"><h2 id="sq">${esc(q)}</h2><button type="button" class="b w oui">Oui</button><button type="button" class="b g w non">Non</button></div>`;const avant=document.activeElement,f=r=>{d.remove();if(avant&&avant.isConnected)avant.focus({preventScroll:true});fin(r)};d.addEventListener('click',e=>{e.stopPropagation();if(e.target.closest('.oui'))f(true);else if(e.target===d||e.target.closest('.non'))f(false)});d.addEventListener('keydown',e=>{if(e.key==='Escape')f(false)});document.body.append(d);d.querySelector('.non').focus()})}
+
 // --- Gestes ---
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),b=f.querySelector('button:not([type=button])');
  switch(f.dataset.f){
@@ -74,7 +77,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  case 'inscrire':if(await agir(b,async()=>ouvrir(await api('inscrire',{p_code:d.code,p_nom:d.nom,p_mdp:d.mdp,p_tables:+d.tables}))))dire('Votre identifiant est : '+S.slug),aller('carte');break;
  case 'omar':if(await agir(b,async()=>ouvrir(await api('oma_code',{p_code:d.code,p_mdp:d.mdp}))))aller('cmd');break;
  case 'plat':{const p={id:ed.id,nom:d.nom,cat:d.cat,description:d.description,prix:d.prix.replace(/\D/g,''),photo:ed.photo||null};if(await agir(b,async()=>{await api('plat_sauver',j({p_plat:p}));C=await api('carte',j())},'Plat enregistré.')){ed=null;dessin()}break}
- case 'nbt':{const n=+d.n;if(n<R.tables.length&&!confirm('Enlever les tables '+(n+1)+' à '+R.tables.length+' ? Leurs QR codes ne marcheront plus.'))break;regler(b,{tables:n},'Nombre de tables changé.');break}
+ case 'nbt':{const n=+d.n;if(n<R.tables.length&&!await sur('Enlever les tables '+(n+1)+' à '+R.tables.length+' ? Leurs QR codes ne marcheront plus.'))break;regler(b,{tables:n},'Nombre de tables changé.');break}
  case 'infos':regler(b,{nom:d.nom,message:d.message,couleur:d.couleur,logo:R.logo,pays:new FormData(f).getAll('pays')},'Réglages enregistrés.');break;
  case 'mdp':regler(b,{ancien:d.ancien,mdp:d.mdp},'Mot de passe changé.');break;
  case 'inviter':if(await agir(b,()=>api('oma_agir',j({p_action:'inviter',p_mois:+d.mois,p_note:d.note})),'Lien créé.'))admin();break}});
@@ -84,25 +87,25 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.v)aller(d.v);else if(d.col){col=d.col;dessin()}
  else if(d.s){if(await agir(b,async()=>{await api('avancer',j({p_id:d.i,p_statut:d.s}));await maj(true)})===null)await maj(true).catch(()=>{});if(S&&V==='cmd')dessin()}
  else if(d.vu){if(await agir(b,async()=>{await api('appel_vu',j({p_id:d.vu}));await maj(true)}))dessin()}
- else if(d.pa){const c=T.commandes.find(x=>x.id===d.pa);if(c.paye&&!confirm('Remettre cette commande à encaisser ?'))return;if(await agir(b,async()=>{await api('payer',j({p_id:c.id,p_paye:!c.paye}));await maj(true)}))dessin()}
+ else if(d.pa){const c=T.commandes.find(x=>x.id===d.pa);if(c.paye&&!await sur('Remettre cette commande à encaisser ?'))return;if(await agir(b,async()=>{await api('payer',j({p_id:c.id,p_paye:!c.paye}));await maj(true)}))dessin()}
  else if(d.ep){const p=C.find(x=>x.id===d.ep);if(await agir(b,()=>api('epuise',j({p_id:p.id,p_epuise:!p.epuise})))){p.epuise=!p.epuise;dessin()}}
  else if(d.ed){ed={...C.find(x=>x.id===d.ed)};dessin();scrollTo(0,0)}
- else if(d.cle){if(confirm('Changer le code de la table '+d.cle+' ? L’ancienne carte imprimée ne marchera plus.'))regler(b,{cle:+d.cle},'Nouveau code prêt. Imprimez la nouvelle carte.')}
+ else if(d.cle){if(await sur('Changer le code de la table '+d.cle+' ? L’ancienne carte imprimée ne marchera plus.'))regler(b,{cle:+d.cle},'Nouveau code prêt. Imprimez la nouvelle carte.')}
  else if(d.lien){if(navigator.share)navigator.share({text:'Voici le lien pour créer votre espace Oma Resto : '+d.lien}).catch(()=>{});else navigator.clipboard.writeText(d.lien).then(()=>dire('Lien copié.'),()=>dire('Copiez le lien affiché.'))}
- else if(d.oma){if(!confirm(d.q||'Supprimer ce lien ?'))return;const r=await agir(b,()=>api('oma_agir',j({p_action:d.oma,p_resto:d.i||null,p_note:d.note||''})));if(r)admin(r.mdp?`<p class="al">Nouveau mot de passe : <b>${esc(r.mdp)}</b><br>Notez-le maintenant, il ne s’affichera plus.</p>`:'')}
+ else if(d.oma){if(!await sur(d.q||'Supprimer ce lien ?'))return;const r=await agir(b,()=>api('oma_agir',j({p_action:d.oma,p_resto:d.i||null,p_note:d.note||''})));if(r)admin(r.mdp?`<p class="al">Nouveau mot de passe : <b>${esc(r.mdp)}</b><br>Notez-le maintenant, il ne s’affichera plus.</p>`:'')}
  else switch(d.a){
  case 'son':try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();await ac.resume();son=true;bip();garder();dessin()}catch(x){dire('La sonnerie ne marche pas sur ce téléphone.')}break;
- case 'annuler':if(confirm('Annuler cette commande ?')){await agir(b,async()=>{await api('avancer',j({p_id:d.i,p_statut:'annulee'}));await maj(true)});if(S)dessin()}break;
+ case 'annuler':if(await sur('Annuler cette commande ?')){await agir(b,async()=>{await api('avancer',j({p_id:d.i,p_statut:'annulee'}));await maj(true)});if(S)dessin()}break;
  case 'nouveau':ed={nv:true,id:uuid(),nom:'',cat:'Plats',description:'',photo:null};dessin();scrollTo(0,0);break;
  case 'retour':ed=null;dessin();break;
  case 'sansphoto':if(V==='reglages')R.logo=null;else ed.photo=null;$('#ph').innerHTML='';break;
- case 'retirer':if(confirm('Enlever « '+ed.nom+' » de la carte ?')&&await agir(b,async()=>{await api('plat_retirer',j({p_id:ed.id}));C=await api('carte',j())},'Plat enlevé.')){ed=null;dessin()}break;
+ case 'retirer':if(await sur('Enlever « '+ed.nom+' » de la carte ?')&&await agir(b,async()=>{await api('plat_retirer',j({p_id:ed.id}));C=await api('carte',j())},'Plat enlevé.')){ed=null;dessin()}break;
  case 'pdf':{b.textContent='Préparation…';const p=await agir(b,()=>pdfTables(R,R.tables,lien));if(p&&V==='tables')pret(p);else b.textContent='Préparer les cartes à imprimer';break}
  case 'ouvert':regler(b,{ouvert:!R.ouvert});break;
- case 'codec':if(confirm('Changer le code ? Le téléphone de la cuisine devra se reconnecter.'))regler(b,{code_cuisine:String(crypto.getRandomValues(new Uint32Array(1))[0]%1e6).padStart(6,'0')},'Nouveau code cuisine prêt.');break;
+ case 'codec':if(await sur('Changer le code ? Le téléphone de la cuisine devra se reconnecter.'))regler(b,{code_cuisine:String(crypto.getRandomValues(new Uint32Array(1))[0]%1e6).padStart(6,'0')},'Nouveau code cuisine prêt.');break;
  case 'installer':if(inst){inst.prompt();await inst.userChoice;inst=null;dessin()}break;
  case 'deja':history.replaceState(null,'',location.pathname);entree();break;
- case 'sortir':if(confirm('Sortir de l’application ?')){api('deconnexion',j()).catch(()=>{});sortir()}break}});
+ case 'sortir':if(await sur('Sortir de l’application ?')){api('deconnexion',j()).catch(()=>{});sortir()}break}});
 // Garde l'écran allumé en cuisine, et relit les commandes toutes les 4 secondes.
 let wl=null;async function garder(){try{if(son&&!document.hidden&&navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 let enc=false,tic=0;async function tour(){if(enc||!S||S.role==='admin'||document.hidden||!T)return;enc=true;const s=S,jr=jour;try{if(jour&&jour!==T.aujourdhui)return;const c=await maj();if(S===s&&jr===jour&&V==='cmd'&&(c||++tic%8===0))dessin();else if(c&&V==='chiffres'&&document.activeElement.id!=='jr')dessin()}catch(e){if(S===s){if(e.code==='P0401'){dire(e.message);sortir()}else if(!coupe){coupe=true;if(V==='cmd')dessin();else dire('Pas de connexion : les commandes n’arrivent plus.')}}}finally{enc=false}}
